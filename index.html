@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Crypto &amp; Market Analytics Dashboard</title>
+<style>
+  :root { --bg:#080c14; --card:#111827; --card2:#162033; --border:#22304a; --text:#ecf2fb; --muted:#8c9eb8; --accent:#38bdf8; --green:#22c55e; --red:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:Inter,system-ui,-apple-system,sans-serif; }
+  body { background:var(--bg); color:var(--text); min-height:100vh; padding:26px 20px 54px; line-height:1.5; }
+  .wrap { max-width:1160px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:14px; margin-bottom:22px; }
+  h1 { font-size:1.65rem; letter-spacing:-0.025em; }
+  .sub { color:var(--muted); font-size:.9rem; margin-top:4px; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  input, select, button { border:1px solid var(--border); background:var(--card2); color:var(--text); padding:9px 13px; border-radius:10px; font-size:.86rem; outline:none; }
+  input:focus, select:focus { border-color:var(--accent); }
+  button { cursor:pointer; font-weight:600; transition:.18s ease; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:linear-gradient(135deg,#0284c7,#2563eb); border-color:transparent; color:#fff; }
+  .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:18px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; }
+  .lbl { font-size:.76rem; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  .val { font-size:1.45rem; font-weight:800; margin:6px 0 4px; }
+  .chg { font-size:.84rem; font-weight:700; }
+  .up { color:var(--green); }
+  .down { color:var(--red); }
+  .main-grid { display:grid; grid-template-columns:1.35fr .95fr; gap:16px; margin-bottom:18px; }
+  @media (max-width:880px){ .main-grid { grid-template-columns:1fr; } }
+  h2 { font-size:1rem; margin-bottom:12px; color:var(--accent); }
+  .chart-box { background:#0b1120; border:1px solid var(--border); border-radius:12px; padding:14px; }
+  svg { width:100%; height:220px; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:.87rem; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-size:.76rem; text-transform:uppercase; letter-spacing:.05em; }
+  tr:hover td { background:rgba(56,189,248,.05); cursor:pointer; }
+  tr.active td { background:rgba(56,189,248,.11); }
+  .coin-name { font-weight:700; }
+  .sym { color:var(--muted); font-size:.78rem; margin-left:4px; }
+  .star { cursor:pointer; font-size:1rem; user-select:none; }
+  .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:.75rem; font-weight:600; background:rgba(56,189,248,.14); color:var(--accent); }
+  footer { margin-top:28px; text-align:center; color:var(--muted); font-size:.8rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Crypto &amp; Market Analytics Dashboard</h1>
+      <div class="sub">Real-Time CoinGecko Telemetry · 7-Day Sparkline Trends · IDR / USD Switcher &amp; Watchlist</div>
+    </div>
+    <div class="controls">
+      <input id="searchInput" type="search" placeholder="Filter coin (e.g. BTC, SOL)..." />
+      <select id="currencySelect">
+        <option value="usd">USD ($)</option>
+        <option value="idr">IDR (Rp)</option>
+      </select>
+      <button id="watchFilterBtn">Watchlist Only: OFF</button>
+      <button class="primary" id="refreshBtn">Refresh Live</button>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="card"><div class="lbl">Selected Asset</div><div class="val" id="kpiAsset">-</div><div class="chg" id="kpiRank">Rank #-</div></div>
+    <div class="card"><div class="lbl">Live Price</div><div class="val" id="kpiPrice">-</div><div class="chg" id="kpiChange">-</div></div>
+    <div class="card"><div class="lbl">24h Volume</div><div class="val" id="kpiVol">-</div><div class="sub lbl" id="kpiMcap">MCap: -</div></div>
+    <div class="card"><div class="lbl">Data Source</div><div class="val" id="kpiStatus" style="font-size:1.1rem;">Connecting...</div><div class="sub lbl" id="kpiUpdated">-</div></div>
+  </section>
+
+  <section class="main-grid">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 id="chartTitle" style="margin:0;">7-Day Price Trend</h2>
+        <span class="pill" id="chartBadge">7D Sparkline</span>
+      </div>
+      <div class="chart-box">
+        <svg id="trendChart" viewBox="0 0 640 220" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Top Market Movers (24h)</h2>
+      <div id="moversList" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Live Market Overview (Click any row to inspect chart)</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>★</th><th>#</th><th>Asset</th><th>Price</th><th>24h %</th><th>Market Cap</th><th>24h High / Low</th></tr>
+        </thead>
+        <tbody id="marketBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>Built by Trihatmojo · Public API Telemetry with Automatic Fallback · Open-source portfolio project</footer>
+</div>
+
+<script>
+const FALLBACK_COINS = [
+  { id:'bitcoin', symbol:'btc', name:'Bitcoin', market_cap_rank:1, current_price:98450, price_change_percentage_24h:2.45, market_cap:1945000000000, total_volume:42100000000, high_24h:99200, low_24h:95800, sparkline_in_7d:{ price:[93200,94100,93800,95600,96400,97100,98450] } },
+  { id:'ethereum', symbol:'eth', name:'Ethereum', market_cap_rank:2, current_price:3420, price_change_percentage_24h:1.82, market_cap:411000000000, total_volume:18500000000, high_24h:3490, low_24h:3310, sparkline_in_7d:{ price:[3210,3260,3240,3310,3380,3395,3420] } },
+  { id:'solana', symbol:'sol', name:'Solana', market_cap_rank:4, current_price:218.5, price_change_percentage_24h:4.65, market_cap:104000000000, total_volume:6200000000, high_24h:224, low_24h:206, sparkline_in_7d:{ price:[196,202,205,201,210,214,218.5] } },
+  { id:'binancecoin', symbol:'bnb', name:'BNB', market_cap_rank:5, current_price:685, price_change_percentage_24h:-0.74, market_cap:99000000000, total_volume:1900000000, high_24h:698, low_24h:678, sparkline_in_7d:{ price:[694,690,692,688,689,686,685] } },
+  { id:'ripple', symbol:'xrp', name:'XRP', market_cap_rank:3, current_price:2.38, price_change_percentage_24h:3.12, market_cap:136000000000, total_volume:5100000000, high_24h:2.44, low_24h:2.28, sparkline_in_7d:{ price:[2.12,2.18,2.21,2.25,2.30,2.34,2.38] } },
+  { id:'cardano', symbol:'ada', name:'Cardano', market_cap_rank:8, current_price:1.08, price_change_percentage_24h:-1.35, market_cap:38000000000, total_volume:1200000000, high_24h:1.12, low_24h:1.05, sparkline_in_7d:{ price:[1.14,1.12,1.11,1.10,1.09,1.09,1.08] } },
+  { id:'dogecoin', symbol:'doge', name:'Dogecoin', market_cap_rank:7, current_price:0.39, price_change_percentage_24h:5.21, market_cap:57000000000, total_volume:3400000000, high_24h:0.41, low_24h:0.36, sparkline_in_7d:{ price:[0.34,0.35,0.36,0.355,0.37,0.38,0.39] } },
+  { id:'avalanche-2', symbol:'avax', name:'Avalanche', market_cap_rank:11, current_price:44.2, price_change_percentage_24h:1.15, market_cap:18000000000, total_volume:740000000, high_24h:45.1, low_24h:42.8, sparkline_in_7d:{ price:[41.0,41.8,42.3,42.9,43.1,43.8,44.2] } }
+];
+
+let coins = [];
+let selectedId = 'bitcoin';
+let currency = 'usd';
+let watchOnly = false;
+let watchlist = new Set(JSON.parse(localStorage.getItem('crypto_watchlist') || '["bitcoin","ethereum","solana"]'));
+
+function fmtMoney(n, cur = currency) {
+  if (n == null) return '-';
+  if (cur === 'idr') return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+  return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: n < 10 ? 2 : 0, maximumFractionDigits: n < 10 ? 4 : 2 });
+}
+
+function fmtCompact(n, cur = currency) {
+  if (n == null) return '-';
+  const prefix = cur === 'idr' ? 'Rp ' : '$';
+  if (n >= 1e12) return prefix + (n / 1e12).toFixed(2) + 'T';
+  if (n >= 1e9) return prefix + (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return prefix + (n / 1e6).toFixed(1) + 'M';
+  return fmtMoney(n, cur);
+}
+
+function drawChart(coin) {
+  const svg = document.getElementById('trendChart');
+  const pts = coin?.sparkline_in_7d?.price || [];
+  if (!pts.length) { svg.innerHTML = ''; return; }
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const span = max - min || 1;
+  const w = 640, h = 220, pad = 16;
+  const coords = pts.map((p, i) => {
+    const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p - min) / span) * (h - pad * 2);
+    return [x.toFixed(1), y.toFixed(1)];
+  });
+  const line = coords.map((c, i) => (i === 0 ? 'M' : 'L') + c[0] + ',' + c[1]).join(' ');
+  const area = line + ` L${coords[coords.length-1][0]},${h-pad} L${coords[0][0]},${h-pad} Z`;
+  const isUp = pts[pts.length - 1] >= pts[0];
+  const color = isUp ? '#22c55e' : '#ef4444';
+  svg.innerHTML = `
+    <defs><linearGradient id="grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.35"/><stop offset="100%" stop-color="${color}" stop-opacity="0.02"/></linearGradient></defs>
+    <path d="${area}" fill="url(#grad)"/>
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  `;
+  document.getElementById('chartTitle').textContent = `${coin.name} (${coin.symbol.toUpperCase()}) — 7-Day Trend`;
+  document.getElementById('chartBadge').textContent = `${fmtMoney(min)} → ${fmtMoney(max)}`;
+}
+
+function render() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const filtered = coins.filter(c => {
+    const matchQ = !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q);
+    const matchW = !watchOnly || watchlist.has(c.id);
+    return matchQ && matchW;
+  });
+
+  const selected = coins.find(c => c.id === selectedId) || filtered[0] || coins[0];
+  if (selected) {
+    selectedId = selected.id;
+    const chg = Number(selected.price_change_percentage_24h || 0);
+    document.getElementById('kpiAsset').textContent = `${selected.name} (${selected.symbol.toUpperCase()})`;
+    document.getElementById('kpiRank').textContent = `Market Cap Rank #${selected.market_cap_rank || '-'}`;
+    document.getElementById('kpiPrice').textContent = fmtMoney(selected.current_price);
+    const chgEl = document.getElementById('kpiChange');
+    chgEl.textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% (24h)`;
+    chgEl.className = 'chg ' + (chg >= 0 ? 'up' : 'down');
+    document.getElementById('kpiVol').textContent = fmtCompact(selected.total_volume);
+    document.getElementById('kpiMcap').textContent = `MCap: ${fmtCompact(selected.market_cap)}`;
+    drawChart(selected);
+  }
+
+  const movers = [...coins].sort((a,b) => Math.abs(b.price_change_percentage_24h) - Math.abs(a.price_change_percentage_24h)).slice(0, 5);
+  document.getElementById('moversList').innerHTML = movers.map(m => {
+    const chg = Number(m.price_change_percentage_24h || 0);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0b1120;border:1px solid var(--border);border-radius:10px;cursor:pointer;" onclick="selectCoin('${m.id}')">
+      <div><b>${m.name}</b> <span class="sym">${m.symbol.toUpperCase()}</span></div>
+      <div style="text-align:right;"><div>${fmtMoney(m.current_price)}</div><div class="chg ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</div></div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('marketBody').innerHTML = filtered.map(c => {
+    const chg = Number(c.price_change_percentage_24h || 0);
+    const starred = watchlist.has(c.id);
+    return `<tr class="${c.id === selectedId ? 'active' : ''}" onclick="selectCoin('${c.id}')">
+      <td class="star" onclick="event.stopPropagation();toggleStar('${c.id}')">${starred ? '★' : '☆'}</td>
+      <td>${c.market_cap_rank || '-'}</td>
+      <td><span class="coin-name">${c.name}</span><span class="sym">${c.symbol.toUpperCase()}</span></td>
+      <td>${fmtMoney(c.current_price)}</td>
+      <td class="chg ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
+      <td>${fmtCompact(c.market_cap)}</td>
+      <td>${fmtMoney(c.high_24h)} / ${fmtMoney(c.low_24h)}</td>
+    </tr>`;
+  }).join('');
+}
+
+window.selectCoin = (id) => { selectedId = id; render(); };
+window.toggleStar = (id) => {
+  if (watchlist.has(id)) watchlist.delete(id); else watchlist.add(id);
+  localStorage.setItem('crypto_watchlist', JSON.stringify([...watchlist]));
+  render();
+};
+
+async function loadData() {
+  document.getElementById('kpiStatus').textContent = 'Fetching...';
+  try {
+    const url = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=${currency}&order=market_cap_desc&per_page=15&page=1&sparkline=true&price_change_percentage=24h`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    if (!Array.isArray(data) || !data.length) throw new Error('Empty payload');
+    coins = data;
+    document.getElementById('kpiStatus').textContent = 'CoinGecko Live';
+  } catch {
+    const scale = currency === 'idr' ? 16000 : 1;
+    coins = FALLBACK_COINS.map(c => ({
+      ...c,
+      current_price: c.current_price * scale,
+      market_cap: c.market_cap * scale,
+      total_volume: c.total_volume * scale,
+      high_24h: c.high_24h * scale,
+      low_24h: c.low_24h * scale,
+      sparkline_in_7d: { price: c.sparkline_in_7d.price.map(p => p * scale) }
+    }));
+    document.getElementById('kpiStatus').textContent = 'Snapshot Fallback';
+  }
+  document.getElementById('kpiUpdated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+  render();
+}
+
+document.getElementById('searchInput').oninput = render;
+document.getElementById('currencySelect').onchange = (e) => { currency = e.target.value; loadData(); };
+document.getElementById('watchFilterBtn').onclick = (e) => {
+  watchOnly = !watchOnly;
+  e.target.textContent = 'Watchlist Only: ' + (watchOnly ? 'ON' : 'OFF');
+  render();
+};
+document.getElementById('refreshBtn').onclick = loadData;
+
+loadData();
+</script>
+</body>
+</html>
